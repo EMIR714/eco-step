@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>EcoStep Kyrgyzstan - Full Version</title>
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        :root { 
+            --primary: #27ae60; --dark: #2c3e50; --bg: #f4f7f6; --accent: #2ecc71; --gray: #7f8c8d;
+        }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); margin: 0; overflow: hidden; }
+        
+        .app-container { display: none; height: 100vh; flex-direction: column; }
+        .content { flex: 1; overflow-y: auto; padding-bottom: 100px; }
+        
+        .header { background: white; padding: 15px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); z-index: 1000; }
+        .user-info { display: flex; justify-content: space-between; align-items: center; }
+
+        .page-section { display: none; padding: 15px; animation: fadeIn 0.3s; }
+        .page-section.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        #map { height: 400px; width: 100%; border-radius: 0 0 25px 25px; background: #e0e0e0; }
+
+        /* Лиги и Рейтинги */
+        .rank-tabs { display: flex; gap: 8px; margin-bottom: 15px; overflow-x: auto; }
+        .tab-btn { padding: 8px 15px; background: #eee; border-radius: 20px; border: none; font-size: 0.8rem; cursor: pointer; }
+        .tab-btn.active { background: var(--primary); color: white; }
+        .rank-item { display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid #f0f0f0; }
+
+        /* Навигация */
+        .nav-bar {
+            position: fixed; bottom: 0; width: 100%; background: white; height: 75px;
+            display: flex; justify-content: space-around; align-items: center;
+            box-shadow: 0 -5px 20px rgba(0,0,0,0.05); z-index: 2000;
+        }
+        .nav-item { text-align: center; font-size: 0.65rem; color: var(--gray); flex: 1; cursor: pointer; }
+        .nav-item.active { color: var(--primary); font-weight: bold; }
+        .nav-item i { font-size: 1.4rem; display: block; margin-bottom: 4px; }
+
+        /* QR Кнопка */
+        .qr-main-btn {
+            width: 65px; height: 65px; background: var(--primary); border-radius: 50%;
+            display: flex; align-items: center; justify-content: center; color: white;
+            box-shadow: 0 4px 15px rgba(39, 174, 96, 0.4); border: 5px solid white;
+            font-size: 1.3rem; font-weight: bold; transform: translateY(-15px);
+        }
+
+        /* QR Оверлей с вкладками */
+        #qr-overlay { position: fixed; inset: 0; background: white; z-index: 3000; display: none; flex-direction: column; padding: 20px; }
+        .qr-mode-tabs { display: flex; background: #eee; border-radius: 15px; padding: 5px; margin-bottom: 20px; }
+        .mode-btn { flex: 1; padding: 10px; border: none; border-radius: 12px; background: none; font-weight: bold; cursor: pointer; }
+        .mode-btn.active { background: white; box-shadow: 0 2px 5px rgba(0,0,0,0.1); color: var(--primary); }
+
+        .card { background: white; padding: 15px; border-radius: 18px; margin-bottom: 15px; border: 1px solid #eee; }
+        .btn-main { background: var(--primary); color: white; border: none; padding: 14px; border-radius: 12px; width: 100%; font-weight: bold; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div id="login-screen" style="position:fixed; inset:0; background:var(--primary); z-index:9999; display:flex; align-items:center; justify-content:center; flex-direction:column; color:white;">
+    <h1 style="font-size:3rem; margin:0">EcoStep</h1>
+    <p>Твой вклад в экологию Кыргызстана</p>
+    <button onclick="login()" style="padding:15px 60px; border-radius:30px; border:none; background:white; color:var(--primary); font-weight:bold; margin-top:20px; cursor:pointer">Войти</button>
+</div>
+
+<div class="app-container" id="main-app">
+    <div class="header">
+        <div class="user-info">
+            <div>
+                <div style="font-weight:bold" id="user-name">Арнас</div>
+                <div style="font-size: 0.75rem; color: var(--primary)">Лига Хранителей</div>
+            </div>
+            <b style="color: var(--primary); font-size:1.1rem"><span id="balance">450</span> 🌿</b>
+        </div>
+    </div>
+
+    <div class="content">
+        <div id="section-map" class="page-section active">
+            <div id="map"></div>
+            <div class="card" style="margin-top:10px">
+                <h3 style="margin:0 0 10px 0">Пункты приема</h3>
+                <div style="display:flex; gap:20px; font-size:0.85rem">
+                    <span><b style="color:#2ecc71">▲</b> Вторсырье</span>
+                    <span><b style="color:#e74c3c">▲</b> Pfand (Бутылки)</span>
+                </div>
+            </div>
+        </div>
+
+        <div id="section-partners" class="page-section">
+            <h2>Партнеры 🤝</h2>
+            <div class="card"><b>МП «Тазалык»</b><p><small>Государственный сбор и утилизация</small></p></div>
+            <div class="card"><b>Банк Компаньон</b><p><small>Выплата эко-бонусов на карту</small></p></div>
+            <div class="card"><b>Бишкекзеленхоз</b><p><small>Обменяй бонусы на именное дерево</small></p></div>
+        </div>
+
+        <div id="section-comps" class="page-section">
+            <h2>Соревнования 🏆</h2>
+            <div class="rank-tabs">
+                <button class="tab-btn active" onclick="loadRank('schools', this)">Школы</button>
+                <button class="tab-btn" onclick="loadRank('universities', this)">ВУЗы</button>
+                <button class="tab-btn" onclick="loadRank('jk', this)">ЖК</button>
+            </div>
+            <div class="card" id="rank-content"></div>
+        </div>
+
+        <div id="section-profile" class="page-section">
+            <h2>Профиль 👤</h2>
+            <div class="card" style="text-align:center">
+                <div style="width:90px; height:90px; background:#e8f5e9; border-radius:50%; margin:0 auto 15px; display:flex; align-items:center; justify-content:center; font-size:2.5rem">👤</div>
+                <h3 style="margin:0">Арнас</h3>
+                <p style="color:var(--gray)">Активный участник</p>
+                <hr style="opacity:0.1; margin:15px 0">
+                <div style="display:flex; justify-content:space-around">
+                    <div><b>142 кг</b><br><small>Сдано</small></div>
+                    <div><b>560</b><br><small>Место</small></div>
+                </div>
+            </div>
+            <button class="btn-main" style="background:#fdeaea; color:#e74c3c" onclick="location.reload()">Выйти</button>
+        </div>
+    </div>
+
+    <div class="nav-bar">
+        <div class="nav-item active" onclick="switchPage('map', this)"><i>🗺️</i>Карта</div>
+        <div class="nav-item" onclick="switchPage('partners', this)"><i>🤝</i>Партнеры</div>
+        <div onclick="openQR()" class="qr-main-btn">QR</div>
+        <div class="nav-item" onclick="switchPage('comps', this)"><i>🏆</i>Лиги</div>
+        <div class="nav-item" onclick="switchPage('profile', this)"><i>👤</i>Профиль</div>
+    </div>
+</div>
+
+<div id="qr-overlay">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px">
+        <h2 style="margin:0">EcoStep QR</h2>
+        <button onclick="closeQR()" style="border:none; background:none; font-size:1.8rem">✕</button>
+    </div>
+
+    <div class="qr-mode-tabs">
+        <button class="mode-btn active" id="btn-scan" onclick="switchQRMode('scan')">Сканировать чек</button>
+        <button class="mode-btn" id="btn-my" onclick="switchQRMode('my')">Мой QR</button>
+    </div>
+
+    <div id="view-scan" style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center">
+        <div style="width:250px; height:250px; border:4px solid var(--primary); border-radius:20px; position:relative; background:#f0f0f0; display:flex; align-items:center; justify-content:center">
+             <div style="position:absolute; width:100%; height:3px; background:var(--primary); top:0; animation: scanAnim 2s infinite"></div>
+             <span style="font-size:4rem">📷</span>
+        </div>
+        <p style="margin-top:20px; color:var(--gray); text-align:center">Наведите камеру на QR-код чека, выданного в пункте приема</p>
+        <button class="btn-main" onclick="simulateScan()" style="margin-top:auto">Симулировать сканирование (+50 🌿)</button>
+    </div>
+
+    <div id="view-my" style="flex:1; display:none; flex-direction:column; align-items:center; padding-top:30px">
+        <div style="padding:20px; background:white; border-radius:20px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); margin-bottom:20px">
+            <div style="width:200px; height:200px; background:#333; display:flex; align-items:center; justify-content:center; color:white; font-size:5rem">📱</div>
+        </div>
+        <h3>Ваш ID: 001-RIME</h3>
+        <p style="text-align:center; color:var(--gray)">Покажите этот код партнеру для оплаты товаров или услуг бонусами</p>
+        <div class="card" style="width:100%; text-align:center; background:#e8f5e9; border:none">
+            <small>Доступно для списания:</small>
+            <div style="font-size:1.5rem; font-weight:bold; color:var(--primary)">450 🌿</div>
+        </div>
+    </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    let map, balance = 450;
+    const leagueData = {
+        schools: [
+            { n: "Гимназия №61", v: "1,240 кг" },
+            { n: "Школа-лицей №6", v: "980 кг" },
+            { n: "Гимназия №13", v: "850 кг" }
+        ],
+        universities: [
+            { n: "КТУ «Манас»", v: "3,150 кг" },
+            { n: "АУЦА", v: "2,840 кг" },
+            { n: "КНУ им. Баласагына", v: "2,100 кг" }
+        ],
+        jk: [
+            { n: "ЖК «Ихлас»", v: "4,500 кг" },
+            { n: "ЖК «Авангард Сити»", v: "3,900 кг" },
+            { n: "ЖК «Victory»", v: "2,200 кг" }
+        ]
+    };
+
+    function login() {
+        document.getElementById('login-screen').style.display = 'none';
+        document.getElementById('main-app').style.display = 'flex';
+        setTimeout(initMap, 200);
+        loadRank('schools');
+    }
+
+    function initMap() {
+        if (map) return;
+        map = L.map('map').setView([41.2044, 74.7661], 7);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png').addTo(map);
+
+        for (let i = 0; i < 30; i++) {
+            const lat = 40.0 + Math.random() * 2.5; 
+            const lng = 70.5 + Math.random() * 8.0;
+            const isPfand = Math.random() > 0.5;
+            const color = isPfand ? '#e74c3c' : '#2ecc71';
+
+            const icon = L.divIcon({
+                html: `<svg width="22" height="22" viewBox="0 0 100 100"><path d="M50 5 L95 95 L5 95 Z" fill="${color}" stroke="white" stroke-width="6"/></svg>`,
+                className: '', iconSize: [22, 22], iconAnchor: [11, 11]
+            });
+
+            L.marker([lat, lng], {icon: icon}).addTo(map)
+                .bindPopup(`<b>${isPfand ? 'Пункт Pfand' : 'Прием вторсырья'}</b><br>Кыргызстан`);
+        }
+    }
+
+    function switchPage(pageId, el) {
+        document.querySelectorAll('.page-section').forEach(p => p.classList.remove('active'));
+        document.getElementById('section-' + pageId).classList.add('active');
+        document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+        if(el) el.classList.add('active');
+        if (pageId === 'map') setTimeout(() => map.invalidateSize(), 200);
+    }
+
+    function loadRank(type, el) {
+        if(el) {
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            el.classList.add('active');
+        }
+        const container = document.getElementById('rank-content');
+        container.innerHTML = `<h4 style="margin-top:0">Топ участников:</h4>`;
+        leagueData[type].forEach((item, i) => {
+            container.innerHTML += `
+                <div class="rank-item">
+                    <span>${i+1}. ${item.n}</span>
+                    <b style="color:var(--primary)">${item.v}</b>
+                </div>`;
+        });
+    }
+
+    function openQR() { document.getElementById('qr-overlay').style.display = 'flex'; }
+    function closeQR() { document.getElementById('qr-overlay').style.display = 'none'; }
+
+    function switchQRMode(mode) {
+        document.getElementById('btn-scan').classList.toggle('active', mode === 'scan');
+        document.getElementById('btn-my').classList.toggle('active', mode === 'my');
+        document.getElementById('view-scan').style.display = mode === 'scan' ? 'flex' : 'none';
+        document.getElementById('view-my').style.display = mode === 'my' ? 'flex' : 'none';
+    }
+
+    function simulateScan() {
+        balance += 50;
+        document.getElementById('balance').innerText = balance;
+        alert("Успешно! Начислено 50 🌿");
+        closeQR();
+    }
+</script>
+
+<style>
+    @keyframes scanAnim { 0% { top: 0; } 100% { top: 100%; } }
+</style>
+</body>
+</html>
